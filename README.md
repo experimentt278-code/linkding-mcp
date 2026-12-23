@@ -49,7 +49,7 @@ that ships here so the protocol can be exercised without an instance.
 
 ```bash
 python3 tests/test_client.py    # 12 checks over the MCP protocol
-python3 tests/demo_session.py   # the readable session in the recording
+python3 demo_session.py         # the readable session in the recording
 python3 render_video.py         # rebuilds demo.mp4 from the captured output
 ```
 
