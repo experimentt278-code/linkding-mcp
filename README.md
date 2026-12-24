@@ -16,6 +16,12 @@ unless `LINKDING_ALLOW_WRITES=1`.
 **2. There is no delete tool.** Archiving is reversible, deletion is not, so the agent does
 not get it. The six tools below are the whole surface.
 
+**3. A URL is checked before Linkding fetches it.** Linkding fetches a bookmark's URL to
+fill in its title, so a URL pointing inside the network would turn a write into a
+server-side request. `create_bookmark` refuses loopback, private, link-local and internal
+hosts; `LINKDING_ALLOW_PRIVATE_URLS=1` turns that off for intranet bookmarking. This came
+out of the review below, as finding F1.
+
 That is the part a technical buyer should evaluate: not that an agent can call an API, but
 that someone decided what it may never do.
 
@@ -75,6 +81,17 @@ makes until it is run there.
 
 `tests/test_client.py` runs the same checks against `tests/stub_linkding.py`, a stand-in for
 the REST API, so the suite can run anywhere without an instance.
+
+## Security review
+
+[REVIEW.md](REVIEW.md) is a scoped review of this server: the threat model, nine executed
+test cases with their results, the one real finding (F1, server-side request forgery
+through the bookmark URL), the fix, and the retest that shows the fix holds. It is a
+scoped review, not a penetration test, and the author holds no security certification.
+
+```bash
+LINKDING_URL=http://127.0.0.1:9090 LINKDING_TOKEN=... python3 security_tests.py
+```
 
 ## Setup
 

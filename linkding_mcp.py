@@ -17,9 +17,12 @@ Run:  python3 linkding_mcp.py        (stdio transport, as MCP clients expect)
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
+import socket
 import time
+from urllib.parse import urlparse
 from typing import Any
 
 import httpx
@@ -30,6 +33,8 @@ TOKEN = os.environ.get("LINKDING_TOKEN", "")
 ALLOW_WRITES = os.environ.get("LINKDING_ALLOW_WRITES", "0") == "1"
 SECRET = os.environ.get("LINKDING_APPROVAL_SECRET", TOKEN).encode()
 TTL = int(os.environ.get("LINKDING_APPROVAL_TTL", "300"))
+ALLOW_PRIVATE_URLS = os.environ.get("LINKDING_ALLOW_PRIVATE_URLS", "0") == "1"
+INTERNAL_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
 
 mcp = FastMCP("linkding-mcp")
 
@@ -97,6 +102,41 @@ def _check_approval(payload: dict[str, Any], confirm: str) -> str | None:
     if not hmac.compare_digest(_sign(payload, expires), signature):
         return ("Approval token does not match this payload. Nothing was written. "
                 "Request a fresh preview.")
+    return None
+
+
+def _url_problem(url: str) -> str | None:
+    """Refuse URLs that would make Linkding fetch an internal address.
+
+    Linkding fetches the URL itself to fill in a title and description, so a URL that
+    points inside the network turns a bookmark write into a server-side request.
+    Set LINKDING_ALLOW_PRIVATE_URLS=1 to allow intranet bookmarks on purpose.
+    """
+    try:
+        parsed = urlparse(url)
+    except ValueError:
+        return "url is not parseable"
+    if parsed.scheme not in ("http", "https"):
+        return "only http and https URLs are accepted"
+    host = (parsed.hostname or "").lower().strip(".")
+    if not host:
+        return "url has no host"
+    if ALLOW_PRIVATE_URLS:
+        return None
+    if host == "localhost" or host.endswith(INTERNAL_SUFFIXES):
+        return "internal host names are refused"
+    try:
+        infos = socket.getaddrinfo(host, None)
+    except socket.gaierror:
+        return None
+    for info in infos:
+        try:
+            ip = ipaddress.ip_address(info[4][0])
+        except ValueError:
+            continue
+        if (ip.is_private or ip.is_loopback or ip.is_link_local
+                or ip.is_reserved or ip.is_multicast or ip.is_unspecified):
+            return f"{host} resolves to {ip}, a private or loopback address; refusing to hand it to Linkding to fetch"
     return None
 
 
@@ -169,8 +209,9 @@ def create_bookmark(url: str, title: str = "", description: str = "", tags: str 
     """
     payload = {"url": url.strip(), "title": title.strip(),
                "description": description.strip(), "tags": tags.strip()}
-    if not payload["url"].startswith(("http://", "https://")):
-        return json.dumps({"error": "url must start with http:// or https://"})
+    problem = _url_problem(payload["url"])
+    if problem:
+        return json.dumps({"error": problem})
     if dry_run or not confirm:
         return _approval(payload, "create_bookmark")
     problem = _check_approval(payload, confirm)
