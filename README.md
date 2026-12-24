@@ -48,7 +48,8 @@ that ships here so the protocol can be exercised without an instance.
 ## Tests
 
 ```bash
-python3 tests/test_client.py    # 12 checks over the MCP protocol
+python3 tests/test_client.py    # 12 checks over the MCP protocol, against the stub
+python3 test_live.py            # the same 12 checks against a real instance (needs env)
 python3 demo_session.py         # the readable session in the recording
 python3 render_video.py         # rebuilds demo.mp4 from the captured output
 ```
@@ -57,11 +58,23 @@ python3 render_video.py         # rebuilds demo.mp4 from the captured output
 wrong token, a write with the right token, the new bookmark reading back, and the archive
 round trip.
 
-**Status, plainly:** tested end to end against Linkding's REST contract through a stub,
-not yet against a running Linkding instance. Current Linkding (1.47.0) declares
-`requires-python >= 3.15` and the machine this was built on runs Python 3.10, so a live
-run needs a 3.12+ (in fact 3.15+) environment. Older Linkding releases run on older
-Pythons and would work for a live test. The stub is a test double, not Linkding.
+**Tested against a live instance.** The same twelve checks pass against Linkding
+**v1.41.0** (Django 5.1.10) running on Python 3.10 with SQLite: a real API token, a real
+create that Linkding itself fetched and titled, a real archive, read back through the API.
+Command and result:
+
+```bash
+LINKDING_URL=http://127.0.0.1:9090 LINKDING_TOKEN=... python3 test_live.py
+# 12 passed, 0 failed
+```
+
+Current Linkding is 1.47.0 and declares `requires-python >= 3.15`; that release was not
+exercised here because this machine runs Python 3.10. The endpoints used are the documented
+`/api/bookmarks/` and `/api/tags/` ones, but "works on 1.47" is not a claim this repository
+makes until it is run there.
+
+`tests/test_client.py` runs the same checks against `tests/stub_linkding.py`, a stand-in for
+the REST API, so the suite can run anywhere without an instance.
 
 ## Setup
 
